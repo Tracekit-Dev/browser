@@ -11,6 +11,7 @@
  */
 
 import type {
+  Breadcrumb,
   BrowserEvent,
   ResolvedConfig,
   OTLPPayload,
@@ -19,6 +20,7 @@ import type {
 } from './types';
 import type { Scope } from './scope';
 import { generateTraceId, generateSpanId } from './id';
+import { serializeValues } from './serialize';
 
 /** SDK version constant */
 export const SDK_VERSION = '1.0.0';
@@ -63,14 +65,14 @@ export function eventToOTLP(
     'tracekit.debug_id': event.debugId || '',
     'tracekit.user.id': user?.id,
     'tracekit.user.email': user?.email,
-    'tracekit.breadcrumbs': JSON.stringify(scope.getBreadcrumbs()),
+    'tracekit.breadcrumbs': breadcrumbsToJSON(scope.getBreadcrumbs()),
     // Spread tags directly
     ...tags,
   };
 
   // Spread extras with `extra.` prefix
   for (const [key, value] of Object.entries(extras)) {
-    spanAttrs[`extra.${key}`] = typeof value === 'string' ? value : JSON.stringify(value);
+    spanAttrs[`extra.${key}`] = typeof value === 'string' ? value : extraToText(value);
   }
 
   // Build exception event attributes
@@ -117,6 +119,35 @@ export function eventToOTLP(
       },
     ],
   };
+}
+
+/** Maximum text length for a value that JSON.stringify refuses. */
+const MAX_FALLBACK_LENGTH = 1000;
+
+/** Convert an extra value. A value that JSON.stringify refuses must not stop the event. */
+function extraToText(value: unknown): string | undefined {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return serializeValues([value], MAX_FALLBACK_LENGTH);
+  }
+}
+
+/** Convert breadcrumbs. The result stays valid JSON for its readers. */
+function breadcrumbsToJSON(breadcrumbs: Breadcrumb[]): string {
+  try {
+    return JSON.stringify(breadcrumbs);
+  } catch {
+    const items = breadcrumbs.map((crumb) => {
+      try {
+        return JSON.stringify(crumb);
+      } catch {
+        const data = { value: serializeValues([crumb.data], MAX_FALLBACK_LENGTH) };
+        return JSON.stringify({ ...crumb, data });
+      }
+    });
+    return `[${items.join(',')}]`;
+  }
 }
 
 /**
