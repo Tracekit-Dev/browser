@@ -5,7 +5,7 @@ import { eventToOTLP } from '../otlp';
 import { Scope } from '../scope';
 import type { BrowserEvent } from '../types';
 
-const config = resolveConfig({ apiKey: 'test', serviceName: 'app', enableAnalytics: false } as Parameters<typeof resolveConfig>[0]);
+const config = resolveConfig({ apiKey: 'test', serviceName: 'app', endpoint: 'http://127.0.0.1:9', enableAnalytics: false } as Parameters<typeof resolveConfig>[0]);
 const event = { type: 'Error', message: 'm', level: 'error', timestamp: 0 } as BrowserEvent;
 const circular: Record<string, unknown> = { id: 1n };
 circular.self = circular;
