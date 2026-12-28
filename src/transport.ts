@@ -200,20 +200,12 @@ export class BrowserTransport {
       return false;
     }
 
-    const url = this.config.endpoint + '/v1/traces';
-
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-Key': this.config.apiKey,
-          'X-SDK': '@tracekit/browser',
-          'X-SDK-Version': SDK_VERSION,
-        },
-        body,
-        keepalive: true,
-      });
+      // The browser refuses a keepalive request when all open keepalive requests
+      // of the page have more than 64 KB together. That is not a network failure.
+      const response = await this.post(body, true).catch(() =>
+        this.post(body, false),
+      );
 
       if (response.ok) {
         return true;
@@ -236,6 +228,20 @@ export class BrowserTransport {
       this.offlineBuffer.add(body);
       return true;
     }
+  }
+
+  private post(body: string, keepalive: boolean): Promise<Response> {
+    return fetch(this.config.endpoint + '/v1/traces', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': this.config.apiKey,
+        'X-SDK': '@tracekit/browser',
+        'X-SDK-Version': SDK_VERSION,
+      },
+      body,
+      keepalive,
+    });
   }
 
   /**
@@ -264,13 +270,11 @@ export class BrowserTransport {
 
     // sendBeacon has a 64KB limit; send each item individually
     for (const body of items) {
-      // Skip if over 64KB (sendBeacon will reject it anyway)
-      if (body.length > 65_536) {
-        continue;
-      }
-
       const blob = new Blob([body], { type: 'application/json' });
-      navigator.sendBeacon(url, blob);
+      if (!navigator.sendBeacon(url, blob)) {
+        // The page can become visible again, so keep the refused event.
+        this.offlineBuffer.add(body);
+      }
     }
   }
 
