@@ -8,6 +8,7 @@
  */
 
 import type { BrowserClient } from '../client';
+import { serializeValues } from '../serialize';
 import type { SeverityLevel } from '../types';
 
 type ConsoleLevel = 'log' | 'info' | 'warn' | 'error' | 'debug';
@@ -21,6 +22,8 @@ const LEVEL_MAP: Record<ConsoleLevel, SeverityLevel> = {
 };
 
 const CONSOLE_LEVELS: ConsoleLevel[] = ['log', 'info', 'warn', 'error', 'debug'];
+
+const MAX_MESSAGE_LENGTH = 1000;
 
 /**
  * Install console breadcrumb capture for all console levels.
@@ -49,10 +52,7 @@ export function instrumentConsole(client: BrowserClient): () => void {
       if (!isRecording) {
         isRecording = true;
         try {
-          const message = args
-            .map((a) => (typeof a === 'string' ? a : JSON.stringify(a)))
-            .join(' ')
-            .slice(0, 1000);
+          const message = serializeValues(args, MAX_MESSAGE_LENGTH);
 
           client.getScope().addBreadcrumb({
             type: 'console',
@@ -61,6 +61,8 @@ export function instrumentConsole(client: BrowserClient): () => void {
             level: LEVEL_MAP[level],
             data: { logger: 'console' },
           });
+        } catch {
+          // A fault in the SDK must not reach the page.
         } finally {
           isRecording = false;
         }
